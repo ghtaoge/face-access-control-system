@@ -1,0 +1,27 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment: {POSTGRES_DB: access, POSTGRES_USER: access, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}"}
+    volumes: ["db-data:/var/lib/postgresql/data"]
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U access"], interval: 5s, timeout: 3s, retries: 10}
+  api:
+    build: ./backend
+    environment:
+      ENVIRONMENT: production
+      DATABASE_URL: "postgresql+psycopg://access:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db/access"
+      SESSION_SECRET: "${SESSION_SECRET:?set SESSION_SECRET}"
+      DATA_KEY: "${DATA_KEY:?set DATA_KEY}"
+      LIVENESS_ENABLED: "${LIVENESS_ENABLED:-true}"
+      DOOR_MODE: "${DOOR_MODE:-success}"
+      BOOTSTRAP_ADMIN: "${BOOTSTRAP_ADMIN:-admin}"
+      BOOTSTRAP_PASSWORD: "${BOOTSTRAP_PASSWORD:?set BOOTSTRAP_PASSWORD}"
+    volumes: ["media-data:/app/data/media", "./models/runtime:/app/models:ro"]
+    depends_on: {db: {condition: service_healthy}}
+    healthcheck: {test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health/live')"], interval: 10s, timeout: 3s, retries: 10}
+    restart: unless-stopped
+  web:
+    build: ./frontend
+    ports: ["8080:80"]
+    depends_on: {api: {condition: service_healthy}}
+    restart: unless-stopped
+volumes: {db-data: {}, media-data: {}}
